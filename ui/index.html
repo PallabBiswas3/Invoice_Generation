@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>InvoiceAI — Smart Invoice Extractor</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --ink:      #0f0e17;
+      --paper:    #fffdf7;
+      --cream:    #f5f0e8;
+      --accent:   #e63946;
+      --gold:     #f4a261;
+      --sage:     #2a9d8f;
+      --muted:    #6b6560;
+      --border:   #e0d8cc;
+      --shadow:   rgba(15,14,23,0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+      min-height: 100vh;
+    }
+
+    /* ── Grain overlay ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 1000;
+      opacity: 0.4;
+    }
+
+    /* ── Header ── */
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 20px 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--paper);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .logo {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.6rem;
+      color: var(--ink);
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+    }
+
+    .logo span {
+      color: var(--accent);
+      font-style: italic;
+    }
+
+    .logo-tag {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.65rem;
+      background: var(--ink);
+      color: var(--paper);
+      padding: 2px 7px;
+      border-radius: 3px;
+      margin-left: 8px;
+      letter-spacing: 0.05em;
+    }
+
+    #status-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      padding: 6px 14px;
+    }
+
+    .status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #ccc;
+      transition: background 0.3s;
+    }
+
+    .status-dot.ready { background: var(--sage); }
+    .status-dot.error { background: var(--accent); }
+
+    /* ── Hero ── */
+    .hero {
+      text-align: center;
+      padding: 64px 48px 40px;
+      max-width: 760px;
+      margin: 0 auto;
+    }
+
+    .hero-eyebrow {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.72rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 16px;
+    }
+
+    .hero h1 {
+      font-family: 'DM Serif Display', serif;
+      font-size: clamp(2.2rem, 5vw, 3.4rem);
+      line-height: 1.15;
+      color: var(--ink);
+      margin-bottom: 20px;
+    }
+
+    .hero h1 em {
+      font-style: italic;
+      color: var(--accent);
+    }
+
+    .hero p {
+      font-size: 1.05rem;
+      color: var(--muted);
+      line-height: 1.7;
+      font-weight: 300;
+    }
+
+    /* ── Upload zone ── */
+    .upload-section {
+      max-width: 680px;
+      margin: 0 auto 48px;
+      padding: 0 24px;
+    }
+
+    #drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: 16px;
+      padding: 56px 32px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.25s;
+      background: var(--cream);
+      position: relative;
+      overflow: hidden;
+    }
+
+    #drop-zone::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, transparent 40%, rgba(230,57,70,0.04));
+      pointer-events: none;
+    }
+
+    #drop-zone:hover, #drop-zone.dragover {
+      border-color: var(--accent);
+      background: #fff9f9;
+      transform: translateY(-2px);
+      box-shadow: 0 12px 40px var(--shadow);
+    }
+
+    .upload-icon {
+      font-size: 3rem;
+      margin-bottom: 16px;
+      display: block;
+    }
+
+    .upload-title {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.3rem;
+      margin-bottom: 8px;
+      color: var(--ink);
+    }
+
+    .upload-sub {
+      font-size: 0.85rem;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .upload-sub strong { color: var(--ink); }
+
+    #file-input { display: none; }
+
+    .or-divider {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin: 20px 0;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    .or-divider::before, .or-divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .btn-browse {
+      width: 100%;
+      padding: 14px;
+      background: var(--ink);
+      color: var(--paper);
+      border: none;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 500;
+      font-family: 'DM Sans', sans-serif;
+      cursor: pointer;
+      transition: all 0.2s;
+      letter-spacing: 0.02em;
+    }
+
+    .btn-browse:hover { background: var(--accent); transform: translateY(-1px); }
+
+    /* ── Processing state ── */
+    #processing {
+      display: none;
+      text-align: center;
+      padding: 48px;
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    .spinner {
+      width: 48px; height: 48px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 20px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .processing-title {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.4rem;
+      margin-bottom: 8px;
+    }
+
+    .processing-steps {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 16px;
+    }
+
+    .processing-steps div {
+      padding: 4px 0;
+      opacity: 0;
+      animation: fadeStep 0.5s forwards;
+    }
+
+    .processing-steps div:nth-child(1) { animation-delay: 0.3s; }
+    .processing-steps div:nth-child(2) { animation-delay: 1.2s; }
+    .processing-steps div:nth-child(3) { animation-delay: 2.8s; }
+    .processing-steps div:nth-child(4) { animation-delay: 5s; }
+
+    @keyframes fadeStep {
+      from { opacity: 0; transform: translateY(4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── Results ── */
+    #results {
+      display: none;
+      max-width: 900px;
+      margin: 0 auto 80px;
+      padding: 0 24px;
+      animation: slideUp 0.4s ease;
+    }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .results-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 28px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .results-title {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.6rem;
+    }
+
+    .confidence-badge {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.78rem;
+      padding: 6px 14px;
+      border-radius: 100px;
+      background: var(--cream);
+      border: 1px solid var(--border);
+    }
+
+    .confidence-badge.high { border-color: var(--sage); color: var(--sage); }
+    .confidence-badge.med  { border-color: var(--gold); color: #c47a1a; }
+    .confidence-badge.low  { border-color: var(--accent); color: var(--accent); }
+
+    /* Export buttons */
+    .export-bar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 28px;
+      flex-wrap: wrap;
+    }
+
+    .btn-export {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      font-family: 'DM Sans', sans-serif;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-decoration: none;
+      border: 1.5px solid var(--border);
+      background: white;
+      color: var(--ink);
+    }
+
+    .btn-export:hover { border-color: var(--ink); transform: translateY(-1px); box-shadow: 0 4px 12px var(--shadow); }
+    .btn-export.excel { border-color: var(--sage); color: var(--sage); }
+    .btn-export.excel:hover { background: var(--sage); color: white; }
+    .btn-export.csv   { border-color: var(--gold); color: #c47a1a; }
+    .btn-export.csv:hover { background: var(--gold); color: white; }
+    .btn-export.json  { border-color: #7c6af7; color: #7c6af7; }
+    .btn-export.json:hover { background: #7c6af7; color: white; }
+
+    /* Data cards */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 620px) { .cards-grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      transition: box-shadow 0.2s;
+    }
+
+    .card:hover { box-shadow: 0 4px 20px var(--shadow); }
+
+    .card-title {
+      font-family: 'DM Mono', monospace;
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .field-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 5px 0;
+      gap: 12px;
+    }
+
+    .field-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      min-width: 90px;
+      flex-shrink: 0;
+    }
+
+    .field-value {
+      font-size: 0.88rem;
+      color: var(--ink);
+      text-align: right;
+      font-weight: 500;
+      word-break: break-word;
+    }
+
+    .field-value.empty { color: #ccc; font-style: italic; font-weight: 400; }
+
+    /* Line items table */
+    .items-card {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+
+    .items-card .card-title {
+      padding: 16px 20px 12px;
+      margin: 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .items-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+
+    .items-table th {
+      background: var(--cream);
+      padding: 10px 16px;
+      text-align: left;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .items-table th:not(:first-child) { text-align: right; }
+
+    .items-table td {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      color: var(--ink);
+      vertical-align: middle;
+    }
+
+    .items-table td:not(:first-child) { text-align: right; font-family: 'DM Mono', monospace; font-size: 0.82rem; }
+
+    .items-table tr:hover td { background: var(--cream); }
+
+    /* Totals */
+    .totals-card {
+      background: var(--ink);
+      border-radius: 12px;
+      padding: 20px 24px;
+      color: var(--paper);
+      margin-bottom: 16px;
+    }
+
+    .totals-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 0;
+      font-size: 0.88rem;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .totals-row:last-child { border: none; }
+
+    .totals-row.grand {
+      font-family: 'DM Serif Display', serif;
+      font-size: 1.3rem;
+      margin-top: 8px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255,255,255,0.2) !important;
+    }
+
+    .totals-row .tval { font-family: 'DM Mono', monospace; color: var(--gold); }
+    .totals-row.grand .tval { color: white; font-family: 'DM Mono', monospace; font-size: 1.1rem; }
+
+    /* Try again */
+    .btn-again {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 24px;
+      background: transparent;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.88rem;
+      font-family: 'DM Sans', sans-serif;
+      color: var(--muted);
+      transition: all 0.2s;
+      margin-top: 8px;
+    }
+
+    .btn-again:hover { border-color: var(--ink); color: var(--ink); }
+
+    /* Error */
+    .error-box {
+      background: #fff5f5;
+      border: 1px solid #fcc;
+      border-radius: 10px;
+      padding: 20px;
+      color: var(--accent);
+      font-size: 0.9rem;
+      margin-bottom: 20px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    Invoice<span>AI</span>
+    <div class="logo-tag">BETA</div>
+  </div>
+  <div id="status-pill">
+    <div class="status-dot" id="status-dot"></div>
+    <span id="status-text">Checking AI engine…</span>
+  </div>
+</header>
+
+<!-- Upload View -->
+<div id="upload-view">
+  <div class="hero">
+    <div class="hero-eyebrow">Powered by local AI — no data leaves your machine</div>
+    <h1>Turn any invoice into<br/><em>structured data</em> instantly</h1>
+    <p>Drop a photo or PDF of any invoice or receipt — handwritten, printed, any language — and get clean, exportable data in seconds.</p>
+  </div>
+
+  <div class="upload-section">
+    <div id="drop-zone">
+      <span class="upload-icon">🧾</span>
+      <div class="upload-title">Drop your invoice here</div>
+      <div class="upload-sub">
+        <strong>JPG, PNG, PDF</strong> supported &nbsp;·&nbsp; Handwritten or printed &nbsp;·&nbsp; Any language<br/>
+        Max 20MB &nbsp;·&nbsp; Processed locally, never uploaded to the cloud
+      </div>
+      <input type="file" id="file-input" accept=".jpg,.jpeg,.png,.webp,.pdf,.bmp"/>
+    </div>
+
+    <div class="or-divider">or</div>
+    <button class="btn-browse" onclick="document.getElementById('file-input').click()">
+      Browse Files
+    </button>
+  </div>
+</div>
+
+<!-- Processing View -->
+<div id="processing">
+  <div class="spinner"></div>
+  <div class="processing-title">Extracting data…</div>
+  <p style="color:var(--muted); font-size:0.88rem;">The AI is reading your invoice. This takes 15–60 seconds.</p>
+  <div class="processing-steps">
+    <div>▸ Loading image into vision model…</div>
+    <div>▸ Detecting text and layout…</div>
+    <div>▸ Extracting structured fields…</div>
+    <div>▸ Formatting line items and totals…</div>
+  </div>
+</div>
+
+<!-- Results View -->
+<div id="results">
+  <div class="results-header">
+    <div class="results-title">Extracted Data</div>
+    <div id="confidence-badge" class="confidence-badge"></div>
+  </div>
+
+  <div id="error-box" class="error-box" style="display:none"></div>
+
+  <div class="export-bar">
+    <a id="btn-excel" class="btn-export excel" href="#" download>
+      📊 Download Excel
+    </a>
+    <a id="btn-csv" class="btn-export csv" href="#" download>
+      📄 Download CSV
+    </a>
+    <a id="btn-json" class="btn-export json" href="#" download>
+      { } Download JSON
+    </a>
+  </div>
+
+  <div class="cards-grid">
+    <div class="card">
+      <div class="card-title">Vendor</div>
+      <div id="vendor-fields"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Invoice Details</div>
+      <div id="invoice-fields"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Customer</div>
+      <div id="customer-fields"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Payment</div>
+      <div id="payment-fields"></div>
+    </div>
+  </div>
+
+  <div class="items-card">
+    <div class="card-title">Line Items</div>
+    <table class="items-table">
+      <thead>
+        <tr>
+          <th>Description</th>
+          <th>Qty</th>
+          <th>Unit Price</th>
+          <th>Total</th>
+        </tr>
+      </thead>
+      <tbody id="line-items-body"></tbody>
+    </table>
+  </div>
+
+  <div class="totals-card">
+    <div class="totals-row"><span>Subtotal</span><span class="tval" id="t-subtotal">—</span></div>
+    <div class="totals-row"><span>Tax</span><span class="tval" id="t-tax">—</span></div>
+    <div class="totals-row"><span>Discount</span><span class="tval" id="t-discount">—</span></div>
+    <div class="totals-row grand"><span>Total</span><span class="tval" id="t-total">—</span></div>
+  </div>
+
+  <button class="btn-again" onclick="resetToUpload()">← Extract another invoice</button>
+</div>
+
+<script>
+  const API = "http://localhost:8000";
+  let currentExtractId = null;
+
+  // ── Status check ───────────────────────────────────────────────
+  async function checkStatus() {
+    try {
+      const r    = await fetch(`${API}/health`);
+      const data = await r.json();
+      const dot  = document.getElementById("status-dot");
+      const txt  = document.getElementById("status-text");
+
+      if (data.llava_ready) {
+        dot.className  = "status-dot ready";
+        txt.textContent = "AI ready";
+      } else if (data.ollama) {
+        dot.className  = "status-dot";
+        dot.style.background = "#f4a261";
+        txt.textContent = "Run: ollama pull llava";
+      } else {
+        dot.className  = "status-dot error";
+        txt.textContent = "Ollama not running";
+      }
+    } catch {
+      document.getElementById("status-dot").className = "status-dot error";
+      document.getElementById("status-text").textContent = "Server offline";
+    }
+  }
+
+  checkStatus();
+
+  // ── Drag & drop ────────────────────────────────────────────────
+  const dropZone = document.getElementById("drop-zone");
+  const fileInput = document.getElementById("file-input");
+
+  dropZone.addEventListener("dragover",  e => { e.preventDefault(); dropZone.classList.add("dragover"); });
+  dropZone.addEventListener("dragleave", ()=> dropZone.classList.remove("dragover"));
+  dropZone.addEventListener("drop", e => {
+    e.preventDefault();
+    dropZone.classList.remove("dragover");
+    if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+  dropZone.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+  // ── Upload & extract ───────────────────────────────────────────
+  async function handleFile(file) {
+    showProcessing();
+
+    const form = new FormData();
+    form.append("file", file);
+
+    try {
+      const r    = await fetch(`${API}/extract`, { method: "POST", body: form });
+      const data = await r.json();
+
+      if (!r.ok) throw new Error(data.detail || "Extraction failed");
+
+      currentExtractId = data.extract_id;
+      showResults(data.data, data.extract_id);
+
+    } catch (err) {
+      showResults(null, null, err.message);
+    }
+  }
+
+  // ── Views ──────────────────────────────────────────────────────
+  function showProcessing() {
+    document.getElementById("upload-view").style.display  = "none";
+    document.getElementById("processing").style.display   = "block";
+    document.getElementById("results").style.display      = "none";
+    // Re-trigger step animations
+    document.querySelectorAll(".processing-steps div").forEach(d => {
+      d.style.animation = "none";
+      d.offsetHeight;
+      d.style.animation = "";
+    });
+  }
+
+  function showResults(data, extractId, error = null) {
+    document.getElementById("upload-view").style.display  = "none";
+    document.getElementById("processing").style.display   = "none";
+    document.getElementById("results").style.display      = "block";
+
+    if (error || (data && data.error)) {
+      const errBox = document.getElementById("error-box");
+      errBox.style.display = "block";
+      errBox.textContent   = "⚠ " + (error || data.error);
+    } else {
+      document.getElementById("error-box").style.display = "none";
+    }
+
+    if (!data) return;
+
+    // Confidence badge
+    const badge = document.getElementById("confidence-badge");
+    const conf  = data.confidence || 0;
+    badge.textContent = `Confidence: ${Math.round(conf * 100)}%`;
+    badge.className   = "confidence-badge " + (conf > 0.8 ? "high" : conf > 0.5 ? "med" : "low");
+
+    // Export links
+    if (extractId) {
+      document.getElementById("btn-excel").href = `${API}/download/excel/${extractId}`;
+      document.getElementById("btn-csv").href   = `${API}/download/csv/${extractId}`;
+      document.getElementById("btn-json").href  = `${API}/download/json/${extractId}`;
+    }
+
+    // Vendor
+    renderFields("vendor-fields", [
+      ["Name",    data.vendor_name],
+      ["Address", data.vendor_address],
+      ["Phone",   data.vendor_phone],
+      ["Email",   data.vendor_email],
+    ]);
+
+    // Invoice details
+    renderFields("invoice-fields", [
+      ["Invoice #", data.invoice_number],
+      ["Date",      data.invoice_date],
+      ["Due Date",  data.due_date],
+      ["Currency",  data.currency],
+    ]);
+
+    // Customer
+    renderFields("customer-fields", [
+      ["Name",    data.customer_name],
+      ["Address", data.customer_address],
+    ]);
+
+    // Payment
+    renderFields("payment-fields", [
+      ["Method", data.payment_method],
+      ["Notes",  data.notes],
+    ]);
+
+    // Line items
+    const tbody = document.getElementById("line-items-body");
+    tbody.innerHTML = "";
+    if (data.line_items && data.line_items.length > 0) {
+      data.line_items.forEach(item => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${item.description || "—"}</td>
+          <td>${item.quantity    || "—"}</td>
+          <td>${item.unit_price  || "—"}</td>
+          <td>${item.total       || "—"}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    } else {
+      tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#ccc; font-style:italic; padding:20px;">No line items detected</td></tr>`;
+    }
+
+    // Totals
+    document.getElementById("t-subtotal").textContent = data.subtotal || "—";
+    document.getElementById("t-tax").textContent      = data.tax      || "—";
+    document.getElementById("t-discount").textContent = data.discount || "—";
+    document.getElementById("t-total").textContent    = data.total    || "—";
+  }
+
+  function renderFields(containerId, fields) {
+    const el = document.getElementById(containerId);
+    el.innerHTML = fields.map(([label, value]) => `
+      <div class="field-row">
+        <span class="field-label">${label}</span>
+        <span class="field-value ${value ? "" : "empty"}">${value || "not found"}</span>
+      </div>
+    `).join("");
+  }
+
+  function resetToUpload() {
+    document.getElementById("upload-view").style.display  = "block";
+    document.getElementById("processing").style.display   = "none";
+    document.getElementById("results").style.display      = "none";
+    document.getElementById("file-input").value           = "";
+    currentExtractId = null;
+  }
+</script>
+</body>
+</html>
